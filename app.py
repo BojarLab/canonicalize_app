@@ -1,9 +1,8 @@
 import streamlit as st
 import urllib.parse
-from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford
+from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford, glycan_to_kcf
 from glycowork.motif.tokenization import get_formula, glycan_to_mass
-from glycowork.motif.smiles import glycan_to_smiles, _anomeric_position, GlycanSMILESError
-from glycowork.motif.graph import glycan_to_nxGraph
+from glycowork.motif.smiles import glycan_to_smiles, GlycanSMILESError
 from glycowork.motif.draw import GlycoDraw
 from glycowork.glycan_data.loader import lib
 from glycorender.render import convert_svg_to_pdf
@@ -15,10 +14,10 @@ import os
 import html
 import pandas as pd
 MAX_SEQUENCES = 500
-EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
+EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "KCF": glycan_to_kcf, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
 MASS_FORMATS = ("Formula", "Monoisotopic mass")
 SAMPLE_PREPS = {"Underivatized": "underivatized", "Permethylated": "permethylated", "Deuteropermethylated": "deuteropermethylated", "Peracetylated": "peracetylated"}
-REDUCING_ENDS = {"Free": None, "Reduced (NaBH4)": "reduced", "Reduced (NaBD4)": "reduced_D", "2-AA": "2AA", "2-AB": "2AB", "Procainamide": "procainamide", "PA": "PA", "APTS": "APTS", "aminoxyTMT": "aminoxyTMT", "Girard's P": "GirardP", "Benzyl glycoside": "benzyl"}
+REDUCING_ENDS = {"Free": None, "Reduced (NaBH4)": "reduced", "Reduced (NaBD4)": "reduced_D", "2-AA": "2AA", "2-AB": "2AB", "Procainamide": "procainamide", "PA": "PA", "APTS": "APTS", "aminoxyTMT": "aminoxyTMT", "Girard's P": "GirardP", "Benzyl glycoside": "benzyl", "Glycolate glycoside": "glycolate", "Lactate glycoside": "lactate"}
 COMPOSITION_FORMATS = {"Shorthand (H5N4F1A2)": "shorthand", "Byonic / MSFragger (HexNAc(4)Hex(5)...)": "byonic", "GlycReSoft ({Hex:5; HexNAc:4; ...})": "glycresoft"}
 MULTILINE_RECORDS = (("RES", ""), ("ENTRY", "///"), ("<?xml", "</sugar>"), ("<sugar", "</sugar>"))
 GLYCOCT_SECTIONS = ("RES", "LIN", "REP", "UND", "ALT", "NON")
@@ -42,20 +41,6 @@ def split_sequences(text):
     previous = line
   return sequences
 
-def blocked_reducing_end(glycan, modification):
-  "Whether a glycan has no free reducing end for this modification: an alditol only takes reduction; an aldonic acid, inositol, anomeric aglycone, or residue linked through its anomeric carbon (sucrose, trehalose) nothing"
-  token = re.split(r"[)\]}]", glycan)[-1]
-  if not modification:
-    return False
-  if token.endswith("-ol"):
-    return modification not in ("reduced", "reduced_D")
-  try:
-    anomeric = _anomeric_position(token)
-  except GlycanSMILESError:  # aglycones without a SMILES (1Ser, 1Fer, 1Bn) sit on an aldose's C1
-    anomeric = 1
-  graph = glycan_to_nxGraph(glycan.split("}")[-1])  # floating parts are numbered after the root
-  return anomeric is None or token.endswith(("-onic", "-aric")) or bool(re.search(rf"(?<![\d,]){anomeric}(?:[A-Z]|,\d+-Anhydro)", token)) or any(graph.nodes[n]["string_labels"].split("-")[-1] == str(anomeric) for n in graph.neighbors(max(graph.nodes)))
-
 @st.cache_data(show_spinner = False)
 def process_sequence(seq, formats, compact, vertical, show_linkage, shadow, sticker, compositions, comp_format, sample_prep, modification):
   row = {"input": seq, "canonical": None, "error": None, "is_comp": compositions, "formats": {}, "ambiguous": False, "unrecognized": False, "img": None, "img_dark": None, "svg": None}
@@ -78,7 +63,7 @@ def process_sequence(seq, formats, compact, vertical, show_linkage, shadow, stic
     return row
   row["unrecognized"] = not row["is_comp"] and "(" not in shorthand and shorthand not in lib
   for name in formats:
-    if (row["is_comp"] and name not in MASS_FORMATS) or (name in MASS_FORMATS and not row["is_comp"] and blocked_reducing_end(shorthand, modification)):
+    if row["is_comp"] and name not in MASS_FORMATS:
       continue
     try:
       row["formats"][name] = EXPORTERS[name](shorthand, **({"sample_prep": sample_prep, "modification": modification} if name in MASS_FORMATS else {}))
@@ -125,7 +110,7 @@ def main():
   if set(formats) & set(MASS_FORMATS):
     c7, c8 = st.columns(2)
     prep = c7.selectbox("Sample preparation", list(SAMPLE_PREPS), help = "Applies to formula and mass.")
-    end = c8.selectbox("Reducing end", list(REDUCING_ENDS), help = "Reduction or label at the reducing end, applied to formula and mass. Cells stay empty where nothing can carry it: an alditol (-ol) already counts as reduced and takes no label, and an aldonic acid (-onic), inositol, anomeric aglycone (1Ser, 1Cer, 1Me), or residue linked through its anomeric carbon (sucrose, trehalose) has no free reducing end.")
+    end = c8.selectbox("Reducing end", list(REDUCING_ENDS), help = "Reduction, label, or glycoside at the reducing end, applied to formula and mass; the glycolate and lactate glycosides are what O-glycans released with hypochlorite keep of their Ser and Thr. Cells stay empty where nothing can carry it: an alditol (-ol) already counts as reduced and takes no label, and an aldonic acid (-onic), inositol, anomeric aglycone (1Ser, 1Cer, 1Me), or residue linked through its anomeric carbon (sucrose, trehalose) has no free reducing end.")
   c0, c1 = st.columns(2)
   compositions = c0.checkbox("Treat every input as a composition", help = "Compositions such as H5N4F1A2, Hex5HexNAc4Fuc1Neu5Ac2 or HexNAc(4)Hex(5) are detected automatically; tick this for all-digit codes like 5421 (Hex/HexNAc/Neu5Ac/dHex).")
   comp_format = COMPOSITION_FORMATS[c1.selectbox("Composition output", list(COMPOSITION_FORMATS))]
