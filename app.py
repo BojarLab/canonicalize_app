@@ -1,6 +1,6 @@
 import streamlit as st
 import urllib.parse
-from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford, glycan_to_kcf
+from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford, glycan_to_kcf, glycan_to_csdb
 from glycowork.motif.tokenization import get_formula, glycan_to_mass
 from glycowork.motif.smiles import glycan_to_smiles, GlycanSMILESError
 from glycowork.motif.draw import GlycoDraw
@@ -14,7 +14,7 @@ import os
 import html
 import pandas as pd
 MAX_SEQUENCES = 500
-EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "KCF": glycan_to_kcf, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
+EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "KCF": glycan_to_kcf, "CSDB Linear": glycan_to_csdb, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
 MASS_FORMATS = ("Formula", "Monoisotopic mass")
 SAMPLE_PREPS = {"Underivatized": "underivatized", "Permethylated": "permethylated", "Deuteropermethylated": "deuteropermethylated", "Peracetylated": "peracetylated"}
 REDUCING_ENDS = {"Free": None, "Reduced (NaBH4)": "reduced", "Reduced (NaBD4)": "reduced_D", "2-AA": "2AA", "2-AB": "2AB", "Procainamide": "procainamide", "PA": "PA", "APTS": "APTS", "aminoxyTMT": "aminoxyTMT", "Girard's P": "GirardP", "Benzyl glycoside": "benzyl", "Glycolate glycoside": "glycolate", "Lactate glycoside": "lactate"}
@@ -152,7 +152,7 @@ def main():
       st.markdown("### Conversions")
       st.dataframe(df, width = 'stretch', hide_index = True)
       st.download_button("Download conversions (.csv)", df.to_csv(index = False), file_name = "glycan_conversions.csv", mime = "text/csv")
-      ambiguous = [r["input"] for r in results if r["ambiguous"]]
+      ambiguous = [r["input"] for r in results if r["ambiguous"] and not r["unrecognized"]]
       if ambiguous:
         st.warning("SMILES skipped for sequences with undefined residues, linkage positions, or attachment points: " + ", ".join(ambiguous[:5]) + (" ..." if len(ambiguous) > 5 else ""))
     failures = [r["error"] for r in results if r["error"]]

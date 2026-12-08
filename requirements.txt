@@ -1,2 +1,2 @@
 streamlit
-glycowork==1.12.0
+glycowork==1.12.1
