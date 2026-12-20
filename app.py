@@ -1,6 +1,6 @@
 import streamlit as st
 import urllib.parse
-from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford, glycan_to_kcf, glycan_to_csdb
+from glycowork.motif.processing import canonicalize_iupac, canonicalize_composition, is_composition, glycan_to_glycoct, glycan_to_wurcs, glycan_to_iupac_extended, glycan_to_glycam, glycan_to_oxford, glycan_to_kcf, glycan_to_csdb, glycan_to_linearcode, glycan_to_glycoworkbench
 from glycowork.motif.tokenization import get_formula, glycan_to_mass
 from glycowork.motif.smiles import glycan_to_smiles, GlycanSMILESError
 from glycowork.motif.draw import GlycoDraw
@@ -14,10 +14,10 @@ import os
 import html
 import pandas as pd
 MAX_SEQUENCES = 500
-EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "KCF": glycan_to_kcf, "CSDB Linear": glycan_to_csdb, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
+EXPORTERS = {"SMILES": lambda g: glycan_to_smiles(g, strict = True), "GlycoCT": glycan_to_glycoct, "WURCS": glycan_to_wurcs, "KCF": glycan_to_kcf, "CSDB Linear": glycan_to_csdb, "LinearCode": glycan_to_linearcode, "GlycoWorkbench": glycan_to_glycoworkbench, "IUPAC-extended": glycan_to_iupac_extended, "GLYCAM": glycan_to_glycam, "Oxford": glycan_to_oxford, "Formula": get_formula, "Monoisotopic mass": lambda g, **options: round(glycan_to_mass(g, **options), 4)}
 MASS_FORMATS = ("Formula", "Monoisotopic mass")
 SAMPLE_PREPS = {"Underivatized": "underivatized", "Permethylated": "permethylated", "Deuteropermethylated": "deuteropermethylated", "Peracetylated": "peracetylated"}
-REDUCING_ENDS = {"Free": None, "Reduced (NaBH4)": "reduced", "Reduced (NaBD4)": "reduced_D", "2-AA": "2AA", "2-AB": "2AB", "Procainamide": "procainamide", "PA": "PA", "APTS": "APTS", "aminoxyTMT": "aminoxyTMT", "Girard's P": "GirardP", "Benzyl glycoside": "benzyl", "Glycolate glycoside": "glycolate", "Lactate glycoside": "lactate"}
+REDUCING_ENDS = {"Free": None, "Reduced (NaBH4)": "reduced", "Reduced (NaBD4)": "reduced_D", "2-AA": "2AA", "2-AB": "2AB", "Procainamide": "procainamide", "RapiFluor-MS": "RFMS", "InstantPC": "InstantPC", "PA": "PA", "APTS": "APTS", "aminoxyTMT": "aminoxyTMT", "Girard's P": "GirardP", "Benzyl glycoside": "benzyl", "Glycolate glycoside": "glycolate", "Lactate glycoside": "lactate"}
 COMPOSITION_FORMATS = {"Shorthand (H5N4F1A2)": "shorthand", "Byonic / MSFragger (HexNAc(4)Hex(5)...)": "byonic", "GlycReSoft ({Hex:5; HexNAc:4; ...})": "glycresoft"}
 MULTILINE_RECORDS = (("RES", ""), ("ENTRY", "///"), ("<?xml", "</sugar>"), ("<sugar", "</sugar>"))
 GLYCOCT_SECTIONS = ("RES", "LIN", "REP", "UND", "ALT", "NON")
@@ -105,7 +105,7 @@ def main():
   uploaded = st.file_uploader("...or upload a .txt/.csv file", type = ["txt", "csv"])
   if uploaded is not None:
     input_text = uploaded.getvalue().decode("utf-8-sig", errors = "replace")
-  formats = st.multiselect("Also convert to", list(EXPORTERS), help = "Compositions only get formula and mass. A cell stays empty where the format cannot express the glycan: Oxford needs an N-glycan, GLYCAM every linkage defined, and no export takes floating parts or repeating units.")
+  formats = st.multiselect("Also convert to", list(EXPORTERS), help = "Compositions only get formula and mass. A cell stays empty where the format cannot express the glycan: Oxford needs an N-glycan, GLYCAM every linkage defined, floating parts are written only in LinearCode, GlycoWorkbench, and Oxford, and repeating units in none.")
   prep, end = "Underivatized", "Free"
   if set(formats) & set(MASS_FORMATS):
     c7, c8 = st.columns(2)
